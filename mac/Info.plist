@@ -1,0 +1,32 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple Computer//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>zh_CN</string>
+    <key>CFBundleDisplayName</key>
+    <string>噪音反馈</string>
+    <key>CFBundleExecutable</key>
+    <string>NoiseFeedback</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.noisefeedback.app</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>NoiseFeedback</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>3.0</string>
+    <key>CFBundleVersion</key>
+    <string>3.0.0</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>11.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>此应用需要麦克风权限来检测噪音，当检测到噪音时会自动播放提醒音频。</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>用于播放提醒音频。</string>
+</dict>
+</plist>

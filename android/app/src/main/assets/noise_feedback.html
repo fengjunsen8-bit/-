@@ -1,0 +1,727 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="theme-color" content="#e8e8e8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>噪音反馈系统</title>
+<link rel="manifest" href="data:application/json,{'name':'噪音反馈','short_name':'噪音反馈','start_url':'.','display':'standalone','background_color':'#e8e8e8','theme_color':'#2563eb','icons':[]}">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#e8e8e8;color:#333;max-width:480px;margin:0 auto;min-height:100vh;padding-bottom:80px}
+.header{background:#2563eb;color:#fff;padding:12px 16px;font-size:18px;font-weight:bold;text-align:center;position:sticky;top:0;z-index:10}
+.section{background:#f5f5f5;margin:8px;border-radius:10px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.sec-title{background:#d4d4d4;padding:10px 14px;font-weight:bold;font-size:14px;cursor:pointer;user-select:none;display:flex;justify-content:space-between}
+.sec-title::after{content:'\25BC';font-size:11px;transition:.2s}
+.sec-title.open::after{transform:rotate(180deg)}
+.sec-body{padding:10px 14px;display:none}
+.sec-body.show{display:block}
+.row{display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap}
+.row label{font-size:14px;min-width:65px}
+.row select,.row input[type=number],.row input[type=text]{flex:1;padding:8px 10px;border:1px solid #ccc;border-radius:6px;font-size:14px;background:#fff;min-width:80px}
+.row input[type=range]{flex:1;min-width:100px}
+.row .unit{font-size:13px;color:#666;min-width:30px}
+.btn{padding:8px 16px;border:none;border-radius:6px;font-size:14px;cursor:pointer;font-weight:500;white-space:nowrap}
+.btn-blue{background:#2563eb;color:#fff}
+.btn-gray{background:#d4d4d4;color:#333}
+.btn-red{background:#dc2626;color:#fff}
+.btn-green{background:#16a34a;color:#fff}
+.btn:active{opacity:.8}
+.db-display{text-align:center;padding:12px 0}
+.db-value{font-size:48px;font-weight:bold;color:#2563eb;line-height:1}
+.db-unit{font-size:16px;color:#666}
+.db-bar{height:8px;background:#d4d4d4;border-radius:4px;margin:8px 0;overflow:hidden}
+.db-bar-fill{height:100%;background:#2563eb;border-radius:4px;transition:width .1s}
+.db-bar-fill.over{background:#dc2626}
+.freq-bars{display:flex;gap:8px;margin:8px 0}
+.freq-bar-wrap{flex:1;text-align:center}
+.freq-bar-wrap .label{font-size:11px;color:#666}
+.freq-bar-wrap .bar{height:40px;background:#d4d4d4;border-radius:4px;overflow:hidden;position:relative}
+.freq-bar-wrap .fill{position:absolute;bottom:0;width:100%;border-radius:4px;transition:height .1s}
+.freq-bar-wrap .pct{font-size:11px;margin-top:2px}
+.fill.low{background:#2563eb}
+.fill.mid{background:#16a34a}
+.fill.high{background:#ea580c}
+.trigger-count{text-align:center;font-size:28px;font-weight:bold;color:#ea580c;margin:8px 0}
+.status-line{display:flex;justify-content:space-between;align-items:center;padding:8px 0}
+.status-badge{padding:4px 12px;border-radius:12px;font-size:12px;font-weight:bold}
+.status-idle{background:#16a34a;color:#fff}
+.status-running{background:#dc2626;color:#fff;animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+.log-box{background:#fff;border-radius:6px;padding:8px;max-height:180px;overflow-y:auto;font-family:'Consolas',monospace;font-size:11px;line-height:1.5}
+.log-box .entry{margin:1px 0;border-bottom:1px solid #eee;padding:1px 0}
+.log-box .ts{color:#888;margin-right:6px}
+.history-table{width:100%;font-size:12px;border-collapse:collapse}
+.history-table th{background:#d4d4d4;padding:6px 4px;text-align:left;font-size:11px}
+.history-table td{padding:4px;border-bottom:1px solid #e0e0e0}
+.bottom-bar{position:fixed;bottom:0;left:0;right:0;max-width:480px;margin:0 auto;padding:10px;background:#f5f5f5;border-top:1px solid #d4d4d4;display:flex;gap:8px}
+.bottom-bar .btn{flex:1;padding:14px;font-size:16px}
+.toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 20px;border-radius:8px;font-size:14px;z-index:100;opacity:0;transition:opacity .3s}
+.toast.show{opacity:1}
+.file-name{font-size:12px;color:#888;word-break:break-all}
+</style>
+</head>
+<body>
+
+<div class="header">噪音自动反馈系统</div>
+<div class="toast" id="toast"></div>
+
+<!-- Device Section -->
+<div class="section">
+  <div class="sec-title open" onclick="toggleSection(this)">设备设置</div>
+  <div class="sec-body show" id="secDevices">
+    <div class="row">
+      <label>输入设备:</label>
+      <select id="micSelect" onchange="onDeviceChange()"><option>请先授权麦克风</option></select>
+    </div>
+    <div class="row">
+      <button class="btn btn-blue" onclick="requestMic()">授权麦克风</button>
+      <button class="btn btn-gray" onclick="refreshDevices()">刷新设备</button>
+    </div>
+    <div style="font-size:11px;color:#888;margin-top:4px">输出: 请在系统设置中将蓝牙音箱设为默认</div>
+  </div>
+</div>
+
+<!-- Alert Audio -->
+<div class="section">
+  <div class="sec-title" onclick="toggleSection(this)">提醒音频</div>
+  <div class="sec-body" id="secAudio">
+    <div class="row">
+      <input type="file" id="audioFile" accept="audio/*" onchange="loadAudioFile(this)" style="display:none">
+      <button class="btn btn-blue" onclick="pickAudioFileViaBridge()">选择文件</button>
+      <button class="btn btn-gray" onclick="generateDefaultAlert()">生成提示音</button>
+    </div>
+    <div class="file-name" id="audioFileName">未选择文件</div>
+    <button class="btn btn-gray" onclick="testPlay()" style="margin-top:6px">试听</button>
+  </div>
+</div>
+
+<!-- Parameters -->
+<div class="section">
+  <div class="sec-title open" onclick="toggleSection(this)">参数设置</div>
+  <div class="sec-body show" id="secParams">
+    <div class="row">
+      <label>触发阈值:</label>
+      <input type="number" id="dbThreshold" value="60" min="20" max="100" step="1" onchange="updateParams()">
+      <span class="unit">dB</span>
+    </div>
+    <div class="row">
+      <label>校准偏移:</label>
+      <input type="number" id="dbOffset" value="90" min="0" max="200" step="1" onchange="updateParams()">
+      <span class="unit" style="font-size:11px">(越大显示dB越高)</span>
+    </div>
+    <div class="row">
+      <label>提醒次数:</label>
+      <input type="number" id="burstCount" value="3" min="1" max="20" step="1" onchange="updateParams()">
+      <span class="unit">次</span>
+      <label style="min-width:60px">时长:</label>
+      <input type="number" id="burstDuration" value="10" min="1" max="120" step="1" onchange="updateParams()">
+      <span class="unit">秒</span>
+    </div>
+    <div class="row">
+      <label>录音时长:</label>
+      <input type="number" id="recDuration" value="3" min="0" max="30" step="1" onchange="updateParams()">
+      <span class="unit">秒(0=不录音)</span>
+    </div>
+  </div>
+</div>
+
+<!-- Real-time Status -->
+<div class="section">
+  <div class="sec-title open" onclick="toggleSection(this)">实时状态</div>
+  <div class="sec-body show" id="secStatus">
+    <div class="status-line">
+      <span>状态:</span>
+      <span class="status-badge status-idle" id="statusBadge">空闲</span>
+    </div>
+    <div class="db-display">
+      <div class="db-value" id="dbValue">0.0</div>
+      <div class="db-unit">dB</div>
+    </div>
+    <div class="db-bar"><div class="db-bar-fill" id="dbBarFill" style="width:0%"></div></div>
+    <div class="trigger-count">触发: <span id="triggerCount">0</span> 次</div>
+    <div class="freq-bars">
+      <div class="freq-bar-wrap"><div class="label">低频</div><div class="bar"><div class="fill low" id="lowFill" style="height:0%"></div></div><div class="pct" id="lowPct">0%</div></div>
+      <div class="freq-bar-wrap"><div class="label">中频</div><div class="bar"><div class="fill mid" id="midFill" style="height:0%"></div></div><div class="pct" id="midPct">0%</div></div>
+      <div class="freq-bar-wrap"><div class="label">高频</div><div class="bar"><div class="fill high" id="highFill" style="height:0%"></div></div><div class="pct" id="highPct">0%</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- History -->
+<div class="section">
+  <div class="sec-title" onclick="toggleSection(this)">触发记录</div>
+  <div class="sec-body" id="secHistory">
+    <table class="history-table">
+      <thead><tr><th>时间</th><th>dB</th><th>录音文件</th><th>时长</th></tr></thead>
+      <tbody id="historyBody"><tr><td colspan="4" style="text-align:center;color:#888">暂无记录</td></tr></tbody>
+    </table>
+    <button class="btn btn-gray" onclick="clearHistory()" style="margin-top:6px">清除历史</button>
+  </div>
+</div>
+
+<!-- Log -->
+<div class="section">
+  <div class="sec-title" onclick="toggleSection(this)">日志</div>
+  <div class="sec-body" id="secLog">
+    <div class="log-box" id="logBox"></div>
+  </div>
+</div>
+
+<!-- Bottom Bar -->
+<div class="bottom-bar">
+  <button class="btn btn-blue" id="startBtn" onclick="startMonitoring()">开始运行</button>
+  <button class="btn btn-red" id="stopBtn" onclick="stopMonitoring()" style="display:none">停止运行</button>
+</div>
+
+<script>
+// ============================================================
+// Global State
+// ============================================================
+let audioCtx = null;
+let analyser = null;
+let micStream = null;
+let sourceNode = null;
+let alertBuffer = null;
+let mediaRecorder = null;
+let recordedChunks = [];
+
+let running = false;
+let monitorInterval = null;
+
+// Params
+let dbOffset = 90;
+let dbThreshold = 60;
+let burstCount = 3;
+let burstDuration = 10;
+let recDuration = 3;
+
+// State
+let totalTriggers = 0;
+let burstActive = false;
+let burstRemaining = 0;
+let burstInterval = 0;
+let burstNextTime = 0;
+let recording = false;
+let recordingUntil = 0;
+let recTriggerDb = 0;
+let recTriggerTime = null;
+let history = [];
+
+// ============================================================
+// UI Helpers
+// ============================================================
+function toggleSection(el) {
+  el.classList.toggle('open');
+  el.nextElementSibling.classList.toggle('show');
+}
+
+function toast(msg) {
+  if (typeof Android !== 'undefined' && Android.showToast) {
+    Android.showToast(msg);
+  }
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function log(msg) {
+  const ts = new Date().toLocaleTimeString('zh-CN', {hour12:false});
+  const box = document.getElementById('logBox');
+  box.innerHTML += `<div class="entry"><span class="ts">[${ts}]</span>${msg}</div>`;
+  box.scrollTop = box.scrollHeight;
+  if (box.children.length > 200) box.firstChild.remove();
+}
+
+function updateParams() {
+  dbOffset = parseFloat(document.getElementById('dbOffset').value) || 90;
+  dbThreshold = parseFloat(document.getElementById('dbThreshold').value) || 60;
+  burstCount = parseInt(document.getElementById('burstCount').value) || 3;
+  burstDuration = parseInt(document.getElementById('burstDuration').value) || 10;
+  recDuration = parseInt(document.getElementById('recDuration').value) || 3;
+  saveConfig();
+}
+
+function rmsToDb(rms) {
+  if (rms < 1e-10) return 0;
+  return 20 * Math.log10(rms) + dbOffset;
+}
+
+// ============================================================
+// Mic & Audio Context
+// ============================================================
+async function requestMic() {
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({audio: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false
+    }});
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)({sampleRate: 44100});
+    sourceNode = audioCtx.createMediaStreamSource(micStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.3;
+    sourceNode.connect(analyser);
+    // Don't connect to destination (no feedback loop)
+    
+    await refreshDevices();
+    toast('麦克风已授权');
+    log('麦克风已连接');
+  } catch(e) {
+    toast('麦克风权限被拒绝: ' + e.message);
+    log('麦克风错误: ' + e.message);
+  }
+}
+
+async function refreshDevices() {
+  const sel = document.getElementById('micSelect');
+  sel.innerHTML = '';
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const inputs = devices.filter(d => d.kind === 'audioinput');
+    if (inputs.length === 0) {
+      sel.innerHTML = '<option>未找到麦克风</option>';
+    } else {
+      inputs.forEach((d, i) => {
+        const opt = document.createElement('option');
+        opt.value = d.deviceId;
+        opt.text = d.label || `麦克风 ${i+1}`;
+        sel.appendChild(opt);
+      });
+    }
+    log(`发现 ${inputs.length} 个输入设备`);
+  } catch(e) {
+    log('设备枚举错误: ' + e.message);
+  }
+}
+
+function onDeviceChange() {
+  // If monitoring, would need to restart stream with new device
+  if (running) {
+    stopMonitoring();
+    toast('设备已切换，请重新开始');
+  }
+}
+
+// ============================================================
+// Audio File
+// ============================================================
+// Called by Android Bridge when user picks an audio file
+function onAudioFilePicked(base64, fileName) {
+  document.getElementById('audioFileName').textContent = fileName;
+  try {
+    var binaryStr = atob(base64);
+    var bytes = new Uint8Array(binaryStr.length);
+    for (var i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.decodeAudioData(bytes.buffer).then(function(buf) {
+      alertBuffer = buf;
+      log('已加载: ' + fileName + ' (' + buf.duration.toFixed(1) + 's)');
+    }).catch(function(err) {
+      log('音频解码失败: ' + err.message);
+      toast('音频格式不支持');
+    });
+  } catch(e) {
+    log('文件读取失败: ' + e.message);
+  }
+}
+
+function pickAudioFileViaBridge() {
+  if (typeof Android !== 'undefined' && Android.pickAudioFile) {
+    Android.pickAudioFile();
+  } else {
+    document.getElementById('audioFile').click();
+  }
+}
+
+function loadAudioFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  document.getElementById('audioFileName').textContent = file.name;
+  
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    try {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      alertBuffer = await audioCtx.decodeAudioData(e.target.result);
+      log(`已加载: ${file.name} (${alertBuffer.duration.toFixed(1)}s)`);
+    } catch(err) {
+      log('音频加载失败: ' + err.message);
+      toast('音频格式不支持');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function generateDefaultAlert() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const sr = 16000;
+  const dur = 0.6;
+  const f1 = 880, f2 = 660;
+  const n = Math.floor(sr * dur);
+  const h = Math.floor(n / 2);
+  const buf = audioCtx.createBuffer(1, n, sr);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    const f = i < h ? f1 : f2;
+    const env = Math.exp(-t * 3.5);
+    data[i] = 0.6 * env * Math.sin(2 * Math.PI * f * t);
+  }
+  alertBuffer = buf;
+  document.getElementById('audioFileName').textContent = '默认提示音';
+  log('已生成默认提示音');
+  toast('提示音已生成');
+}
+
+function testPlay() {
+  if (!alertBuffer) { toast('请先加载提醒音频'); return; }
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = audioCtx.createBufferSource();
+  src.buffer = alertBuffer;
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0.8;
+  src.connect(gain);
+  gain.connect(audioCtx.destination);
+  src.start();
+  log('正在试听...');
+}
+
+function playAlert() {
+  if (!alertBuffer || !audioCtx) return;
+  const src = audioCtx.createBufferSource();
+  src.buffer = alertBuffer;
+  const gain = audioCtx.createGain();
+  gain.gain.value = 0.8;
+  src.connect(gain);
+  gain.connect(audioCtx.destination);
+  src.start();
+}
+
+// ============================================================
+// Recording
+// ============================================================
+function startRecording() {
+  if (!micStream) return;
+  recordedChunks = [];
+  try {
+    mediaRecorder = new MediaRecorder(micStream, {mimeType: 'audio/webm;codecs=opus'});
+  } catch(e) {
+    try {
+      mediaRecorder = new MediaRecorder(micStream, {mimeType: 'audio/webm'});
+    } catch(e2) {
+      log('录音不支持: ' + e2.message);
+      return;
+    }
+  }
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data.size > 0) recordedChunks.push(e.data);
+  };
+  mediaRecorder.onstop = () => {
+    saveRecording();
+  };
+  mediaRecorder.start(100);
+}
+
+function stopRecording() {
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    mediaRecorder.stop();
+  }
+}
+
+function saveRecording() {
+  if (recordedChunks.length === 0) return;
+  const blob = new Blob(recordedChunks, {type: 'audio/webm'});
+  const now = recTriggerTime || new Date();
+  const ts = now.getFullYear() +
+    String(now.getMonth()+1).padStart(2,'0') +
+    String(now.getDate()).padStart(2,'0') + '_' +
+    String(now.getHours()).padStart(2,'0') +
+    String(now.getMinutes()).padStart(2,'0') +
+    String(now.getSeconds()).padStart(2,'0');
+  
+  let seq = 1;
+  let fname;
+  do {
+    fname = ts + '_' + String(seq).padStart(3,'0') + '.webm';
+    seq++;
+  } while (history.some(h => h.file === fname));
+  
+  const dur = blob.size / 8000;
+  history.push({time: now.toISOString(), db: recTriggerDb, file: fname, duration: dur});
+  saveHistory();
+  updateHistoryTable();
+  log('录音已保存: ' + fname + ' (' + recTriggerDb.toFixed(1) + 'dB)');
+  
+  // Save via Android bridge (WebView) or download (browser)
+  if (typeof Android !== 'undefined' && Android.saveRecording) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = reader.result.split(',')[1];
+      Android.saveRecording(base64, fname);
+    };
+    reader.readAsDataURL(blob);
+  } else {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fname;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+}
+
+// ============================================================
+// Monitoring Loop
+// ============================================================
+function monitorTick() {
+  if (!running || !analyser) return;
+  
+  const now = performance.now() / 1000;
+  const bufferLength = analyser.frequencyBinCount;
+  const timeData = new Float32Array(analyser.fftSize);
+  const freqData = new Uint8Array(bufferLength);
+  
+  analyser.getFloatTimeDomainData(timeData);
+  analyser.getByteFrequencyData(freqData);
+  
+  // RMS
+  let sumSq = 0;
+  for (let i = 0; i < timeData.length; i++) sumSq += timeData[i] * timeData[i];
+  const rms = Math.sqrt(sumSq / timeData.length);
+  const db = rmsToDb(rms);
+  
+  // Frequency bands
+  const sampleRate = audioCtx.sampleRate;
+  const binHz = sampleRate / (analyser.fftSize);
+  let lowE = 0, midE = 0, highE = 0;
+  for (let i = 0; i < bufferLength; i++) {
+    const f = i * binHz;
+    const v = freqData[i];
+    if (f < 300) lowE += v;
+    else if (f < 3000) midE += v;
+    else highE += v;
+  }
+  const total = lowE + midE + highE + 1e-10;
+  const lowPct = lowE / total;
+  const midPct = midE / total;
+  const highPct = highE / total;
+  
+  // Update UI
+  document.getElementById('dbValue').textContent = db.toFixed(1);
+  const dbPct = Math.min(100, Math.max(0, db));
+  const barFill = document.getElementById('dbBarFill');
+  barFill.style.width = dbPct + '%';
+  barFill.className = 'db-bar-fill' + (db >= dbThreshold ? ' over' : '');
+  
+  document.getElementById('lowFill').style.height = (lowPct * 100) + '%';
+  document.getElementById('midFill').style.height = (midPct * 100) + '%';
+  document.getElementById('highFill').style.height = (highPct * 100) + '%';
+  document.getElementById('lowPct').textContent = (lowPct*100).toFixed(0) + '%';
+  document.getElementById('midPct').textContent = (midPct*100).toFixed(0) + '%';
+  document.getElementById('highPct').textContent = (highPct*100).toFixed(0) + '%';
+  
+  // Recording countdown
+  if (recording) {
+    if (now >= recordingUntil) {
+      stopRecording();
+      recording = false;
+      log(`触发 #${totalTriggers} | ${recTriggerDb.toFixed(1)}dB`);
+      startBurst();
+    }
+  }
+  
+  // Burst playback
+  if (burstActive && now >= burstNextTime) {
+    if (burstRemaining > 0) {
+      burstRemaining--;
+      playAlert();
+      burstNextTime = now + burstInterval;
+      log(`  提醒播放 (${burstCount - burstRemaining}/${burstCount})`);
+    } else {
+      burstActive = false;
+      log('提醒播放完成');
+    }
+  }
+  
+  // Trigger detection
+  if (!recording && !burstActive && db >= dbThreshold) {
+    totalTriggers++;
+    document.getElementById('triggerCount').textContent = totalTriggers;
+    recTriggerDb = db;
+    recTriggerTime = new Date();
+    
+    if (recDuration > 0) {
+      recording = true;
+      recordingUntil = now + recDuration;
+      startRecording();
+      log(`触发 #${totalTriggers} | ${db.toFixed(1)}dB | 开始录音 ${recDuration}秒...`);
+    } else {
+      log(`触发 #${totalTriggers} | ${db.toFixed(1)}dB | 提醒 ${burstCount}次/${burstDuration}秒`);
+      history.push({time: recTriggerTime.toISOString(), db: db, file: '(未录音)', duration: 0});
+      saveHistory();
+      updateHistoryTable();
+      startBurst();
+    }
+  }
+}
+
+function startBurst() {
+  if (burstCount <= 1) {
+    playAlert();
+    burstActive = false;
+    log('提醒播放完成');
+    return;
+  }
+  burstActive = true;
+  burstRemaining = burstCount - 1;
+  burstInterval = burstDuration / burstCount;
+  burstNextTime = performance.now() / 1000 + burstInterval;
+  playAlert();
+}
+
+// ============================================================
+// Start / Stop
+// ============================================================
+function startMonitoring() {
+  if (!micStream || !analyser) {
+    toast('请先授权麦克风');
+    return;
+  }
+  if (!alertBuffer) {
+    toast('请先加载提醒音频或点"生成提示音"');
+    return;
+  }
+  
+  updateParams();
+  
+  running = true;
+  totalTriggers = 0;
+  burstActive = false;
+  recording = false;
+  
+  document.getElementById('startBtn').style.display = 'none';
+  document.getElementById('stopBtn').style.display = 'block';
+  document.getElementById('triggerCount').textContent = '0';
+  document.getElementById('statusBadge').textContent = '运行中';
+  document.getElementById('statusBadge').className = 'status-badge status-running';
+  
+  monitorInterval = setInterval(monitorTick, 80);
+  log(`监控已启动 | 阈值: ${dbThreshold}dB | 提醒: ${burstCount}次/${burstDuration}秒 | 录音: ${recDuration}秒`);
+  toast('监控已启动');
+}
+
+function stopMonitoring() {
+  running = false;
+  burstActive = false;
+  if (recording) {
+    stopRecording();
+    recording = false;
+  }
+  if (monitorInterval) {
+    clearInterval(monitorInterval);
+    monitorInterval = null;
+  }
+  
+  document.getElementById('startBtn').style.display = 'block';
+  document.getElementById('stopBtn').style.display = 'none';
+  document.getElementById('statusBadge').textContent = '空闲';
+  document.getElementById('statusBadge').className = 'status-badge status-idle';
+  document.getElementById('dbValue').textContent = '0.0';
+  document.getElementById('dbBarFill').style.width = '0%';
+  log('监控已停止');
+  saveConfig();
+  saveHistory();
+}
+
+// ============================================================
+// Persistence
+// ============================================================
+function saveConfig() {
+  const cfg = {
+    dbOffset, dbThreshold, burstCount, burstDuration, recDuration
+  };
+  localStorage.setItem('noise_feedback_config', JSON.stringify(cfg));
+}
+
+function loadConfig() {
+  try {
+    const raw = localStorage.getItem('noise_feedback_config');
+    if (raw) {
+      const cfg = JSON.parse(raw);
+      dbOffset = cfg.dbOffset || 90;
+      dbThreshold = cfg.dbThreshold || 60;
+      burstCount = cfg.burstCount || 3;
+      burstDuration = cfg.burstDuration || 10;
+      recDuration = cfg.recDuration || 3;
+      document.getElementById('dbOffset').value = dbOffset;
+      document.getElementById('dbThreshold').value = dbThreshold;
+      document.getElementById('burstCount').value = burstCount;
+      document.getElementById('burstDuration').value = burstDuration;
+      document.getElementById('recDuration').value = recDuration;
+    }
+  } catch(e) {}
+}
+
+function saveHistory() {
+  localStorage.setItem('noise_feedback_history', JSON.stringify(history.slice(-200)));
+}
+
+function loadHistory() {
+  try {
+    const raw = localStorage.getItem('noise_feedback_history');
+    if (raw) {
+      history = JSON.parse(raw);
+      updateHistoryTable();
+    }
+  } catch(e) {}
+}
+
+function updateHistoryTable() {
+  const tbody = document.getElementById('historyBody');
+  if (history.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#888">暂无记录</td></tr>';
+    return;
+  }
+  tbody.innerHTML = history.slice().reverse().map(h => {
+    const t = new Date(h.time);
+    const ts = `${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')} ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`;
+    const dur = h.duration > 0 ? h.duration.toFixed(1) + 's' : '-';
+    return `<tr><td>${ts}</td><td>${h.db.toFixed(1)}</td><td style="font-size:11px">${h.file}</td><td>${dur}</td></tr>`;
+  }).join('');
+}
+
+function clearHistory() {
+  if (confirm('确认清除所有触发记录？')) {
+    history = [];
+    saveHistory();
+    updateHistoryTable();
+    toast('历史已清除');
+  }
+}
+
+// ============================================================
+// Init
+// ============================================================
+loadConfig();
+loadHistory();
+log('程序已启动 (Web Audio 版本)');
+log('点击"授权麦克风"开始使用');
+
+// Auto-request mic on user gesture
+document.addEventListener('click', function initAudio() {
+  if (!audioCtx) {
+    // Lazy init on first interaction
+  }
+}, {once: true});
+</script>
+</body>
+</html>

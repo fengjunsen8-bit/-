@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.env
+
+# PyInstaller build
+# *.spec (tracked - build config)
+dist/
+build/
+*.toc
+*.pyz
+localpycs/
+
+# macOS
+.DS_Store
+*.dmg
+
+# Android build
+.gradle/
+app/build/
+*.bin
+*.lock
+*checksum*
+local.properties
+*.iml
+.idea/
+
+# Windows
+*.exe  # except tracked exe
+desktop.ini
+Thumbs.db
+
+# Runtime data (user-generated in records/)
+records/
+config.json
+trigger_history.json
+*.wav
