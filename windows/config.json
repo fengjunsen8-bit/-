@@ -1,0 +1,8 @@
+{
+  "audio_file": "C:/Users/fjs/Desktop/zy/alert.wav",
+  "db_threshold": 80.0,
+  "db_offset": 52.0,
+  "burst_count": 3,
+  "burst_duration": 5,
+  "recording_duration": 3
+}
